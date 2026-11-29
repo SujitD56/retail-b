@@ -65,6 +65,16 @@ export const updateRetailerSettingsSchema = z.object({
   storyTitle: z.string().optional(),
   storyParagraphs: z.array(z.string()).optional(),
   foundedYear: z.number().int().optional(),
+  // Payout details — same shape as registration step 5. All optional since
+  // settings updates are partial; accountNumber is only re-encrypted when
+  // the retailer actually types a new one (never the masked display value).
+  accountHolderName: z.string().min(2).optional(),
+  bankName: z.string().min(2).optional(),
+  accountNumber: z.string().min(6).optional(),
+  ifsc: z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/i).optional(),
+  accountType: z.enum(["savings", "current"]).optional(),
+  upi: z.string().optional(),
+  payoutCycle: z.string().min(1).optional(),
 });
 export type UpdateRetailerSettingsInput = z.infer<typeof updateRetailerSettingsSchema>;
 

@@ -1,5 +1,6 @@
 import type { Retailer } from "@prisma/client";
 import { WEAVE_TYPE_LABEL } from "@/lib/enumLabels.js";
+import { decryptField, maskAccountNumber } from "@/lib/crypto.js";
 
 /** Maps a DB row to exactly the `Retailer` shape `types/index.ts` defines on the frontend. */
 export function toRetailerDTO(retailer: Retailer) {
@@ -25,6 +26,25 @@ export function toRetailerDTO(retailer: Retailer) {
     storyTitle: retailer.storyTitle ?? undefined,
     storyParagraphs: retailer.storyParagraphs.length ? retailer.storyParagraphs : undefined,
     ordersFulfilled: retailer.ordersFulfilled,
+  };
+}
+
+/**
+ * Same shape as `toRetailerDTO` plus bank/payout details, for the
+ * authenticated retailer's own Settings page only. Never use this for the
+ * public `getBySlug`/`getById` endpoints — the account number is only ever
+ * exposed masked (last 4 digits), never decrypted in full to any client.
+ */
+export function toMyRetailerDTO(retailer: Retailer) {
+  return {
+    ...toRetailerDTO(retailer),
+    accountHolderName: retailer.accountHolderName ?? "",
+    bankName: retailer.bankName ?? "",
+    maskedAccountNumber: retailer.accountNumberEnc ? maskAccountNumber(decryptField(retailer.accountNumberEnc)) : "",
+    ifsc: retailer.ifsc ?? "",
+    accountType: retailer.accountType ?? "",
+    upi: retailer.upi ?? "",
+    payoutCycle: retailer.payoutCycle ?? "",
   };
 }
 

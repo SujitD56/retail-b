@@ -5,7 +5,7 @@ import { ConflictError, NotFoundError } from "@/lib/errors.js";
 import { eventBus, DomainEvents } from "@/lib/eventBus.js";
 import { WEAVE_TYPE_FROM_LABEL } from "@/lib/enumLabels.js";
 import * as repo from "./retailers.repository.js";
-import { toAdminRetailerRow, toRetailerDTO } from "./retailers.mappers.js";
+import { toAdminRetailerRow, toMyRetailerDTO, toRetailerDTO } from "./retailers.mappers.js";
 import type { RegisterRetailerInput, UpdateRetailerSettingsInput } from "./retailers.schemas.js";
 
 function slugify(name: string) {
@@ -35,7 +35,7 @@ export async function getRetailerIdForUser(userId: string): Promise<string | nul
 
 export async function getMyProfile(userId: string) {
   const retailer = await repo.findByUserId(userId);
-  return retailer ? toRetailerDTO(retailer) : null;
+  return retailer ? toMyRetailerDTO(retailer) : null;
 }
 
 /**
@@ -101,11 +101,15 @@ export async function updateSettings(userId: string, input: UpdateRetailerSettin
   const retailer = await repo.findByUserId(userId);
   if (!retailer) throw new NotFoundError("No retailer profile for this account");
 
+  const { accountNumber, ifsc, specialties, ...rest } = input;
+
   const updated = await repo.update(retailer.id, {
-    ...input,
-    specialties: input.specialties?.map((s) => WEAVE_TYPE_FROM_LABEL[s]!),
+    ...rest,
+    specialties: specialties?.map((s) => WEAVE_TYPE_FROM_LABEL[s]!),
+    ifsc: ifsc?.toUpperCase(),
+    ...(accountNumber ? { accountNumberEnc: encryptField(accountNumber) } : {}),
   });
-  return toRetailerDTO(updated);
+  return toMyRetailerDTO(updated);
 }
 
 // ---------- Admin ----------
