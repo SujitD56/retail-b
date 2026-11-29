@@ -54,7 +54,13 @@ export function renderInvoicePdf(order: InvoiceOrder): Promise<Buffer> {
     };
     totalsRow("Subtotal", `Rs. ${Number(order.subtotal).toLocaleString("en-IN")}`);
     totalsRow("Shipping", `Rs. ${Number(order.shipping).toLocaleString("en-IN")}`);
-    totalsRow("Tax (GST 18%)", `Rs. ${Number(order.tax).toLocaleString("en-IN")}`);
+    if (order.igst != null) {
+      totalsRow("IGST (5%)", `Rs. ${Number(order.igst).toLocaleString("en-IN")}`);
+    } else {
+      const half = Number(order.tax) / 2;
+      totalsRow("CGST (2.5%)", `Rs. ${(order.cgst != null ? Number(order.cgst) : half).toLocaleString("en-IN")}`);
+      totalsRow("SGST (2.5%)", `Rs. ${(order.sgst != null ? Number(order.sgst) : half).toLocaleString("en-IN")}`);
+    }
     totalsRow("Total", `Rs. ${Number(order.total).toLocaleString("en-IN")}`, true);
 
     doc.moveDown(2);

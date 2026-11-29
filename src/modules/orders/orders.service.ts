@@ -16,7 +16,14 @@ import type { Order, OrderItem, OrderTrackingStep } from "@prisma/client";
 
 const SHIPPING_PER_RETAILER = 150;
 const EXPRESS_SURCHARGE = 250;
-const TAX_RATE = 0.18;
+// GST on handloom sarees: 5% total. Intra-state (shipping within Karnataka,
+// where every retailer on this marketplace is registered) splits it evenly
+// into CGST + SGST; inter-state ships charge the same 5% as IGST instead.
+const GST_RATE = 0.05;
+
+function isIntraStateOrder(state: string) {
+  return state.trim().toLowerCase() === "karnataka";
+}
 
 // Position in the tracking timeline — used to bulk-complete earlier steps
 // when an admin jumps straight to a later status (see orders.repository.ts).
@@ -94,7 +101,11 @@ export async function checkout(requester: { userId?: string; role?: string } | n
   const shippingRetailers = await prisma.retailer.findMany({ where: { id: { in: orderRetailerIds } }, select: { location: true } });
   const shippedLabel = shippingRetailers.length === 1 ? `Shipped from ${shippingRetailers[0]!.location}` : "Shipped";
   const shipping = retailerCount * SHIPPING_PER_RETAILER + (input.deliveryMethod === "express" ? EXPRESS_SURCHARGE : 0);
-  const tax = Math.round(subtotal * TAX_RATE);
+  const intraState = isIntraStateOrder(input.shippingAddress.state);
+  const cgst = intraState ? Math.round(subtotal * (GST_RATE / 2)) : undefined;
+  const sgst = intraState ? Math.round(subtotal * (GST_RATE / 2)) : undefined;
+  const igst = intraState ? undefined : Math.round(subtotal * GST_RATE);
+  const tax = intraState ? cgst! + sgst! : igst!;
   const total = subtotal + shipping + tax;
 
   const now = new Date();
@@ -134,6 +145,9 @@ export async function checkout(requester: { userId?: string; role?: string } | n
         subtotal,
         shipping,
         tax,
+        cgst,
+        sgst,
+        igst,
         total,
         shippingAddress: input.shippingAddress,
         estimatedDelivery,

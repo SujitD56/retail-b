@@ -3,6 +3,21 @@ import { ORDER_STATUS_LABEL, TRACKING_STATUS_LABEL } from "@/lib/enumLabels.js";
 
 type OrderWithRelations = Order & { items: OrderItem[]; tracking: OrderTrackingStep[] };
 
+/**
+ * Intra-state (Karnataka) orders store cgst+sgst; inter-state orders store
+ * igst instead — only one of those ever gets set per order (see
+ * orders.service.ts#isIntraStateOrder). Orders placed before this split only
+ * stored the combined `tax`, with no way to tell which it should have been —
+ * split evenly into cgst/sgst for those, since every retailer here ships
+ * from Karnataka and that was the only case the app supported at the time.
+ */
+function splitTax(order: { tax: Order["tax"]; cgst: Order["cgst"]; sgst: Order["sgst"]; igst: Order["igst"] }) {
+  if (order.cgst != null && order.sgst != null) return { cgst: Number(order.cgst), sgst: Number(order.sgst), igst: 0 };
+  if (order.igst != null) return { cgst: 0, sgst: 0, igst: Number(order.igst) };
+  const half = Number(order.tax) / 2;
+  return { cgst: half, sgst: half, igst: 0 };
+}
+
 /** Maps a DB row to exactly the `Order` shape `types/index.ts` defines on the frontend. */
 export function toOrderDTO(order: OrderWithRelations) {
   return {
@@ -21,6 +36,7 @@ export function toOrderDTO(order: OrderWithRelations) {
     subtotal: Number(order.subtotal),
     shipping: Number(order.shipping),
     tax: Number(order.tax),
+    ...splitTax(order),
     total: Number(order.total),
     shippingAddress: order.shippingAddress,
     tracking: order.tracking
@@ -83,6 +99,7 @@ export function toAdminOrderDetail(
     subtotal: Number(order.subtotal),
     shipping: Number(order.shipping),
     tax: Number(order.tax),
+    ...splitTax(order),
     total: Number(order.total),
     shippingAddress: order.shippingAddress,
     customer: order.user

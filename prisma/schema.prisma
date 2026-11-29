@@ -434,7 +434,16 @@ model Order {
   razorpayPaymentId  String?       @unique
   subtotal           Decimal       @db.Decimal(12, 2)
   shipping           Decimal       @db.Decimal(12, 2)
-  tax                Decimal       @db.Decimal(12, 2)
+  tax                Decimal       @db.Decimal(12, 2) // = cgst + sgst
+  // GST split — CGST/SGST each half of `tax`. Nullable so existing orders
+  // placed before this split (which only ever stored the combined `tax`)
+  // don't need a backfill; the mapper falls back to splitting `tax` evenly
+  // for those rows.
+  cgst               Decimal?      @db.Decimal(12, 2)
+  sgst               Decimal?      @db.Decimal(12, 2)
+  // Inter-state orders (shipping outside Karnataka) charge IGST instead of
+  // CGST+SGST — only one of {cgst,sgst} or {igst} is ever set per order.
+  igst               Decimal?      @db.Decimal(12, 2)
   total              Decimal       @db.Decimal(12, 2)
   shippingAddress    Json // denormalized snapshot at time of order
   placedAt           DateTime      @default(now())
