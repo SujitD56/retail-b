@@ -69,13 +69,20 @@ export function create(data: CreateOrderData) {
   });
 }
 
-/** Idempotent: safe to call twice for the same payment (e.g. the client's verify-payment call racing the webhook for the same order). */
-export function markPaid(orderId: string, razorpayPaymentId: string) {
-  return prisma.order.update({
-    where: { id: orderId },
-    data: { paymentStatus: "PAID", razorpayPaymentId },
-    include: withRelations,
-  });
+/** Idempotent: safe to call twice for the same payment (e.g. the client's verify-payment call racing the webhook for the same order). Also completes the "Handloom Verified & Processing" tracking step, which an online-payment order leaves pending at checkout until the money's actually confirmed. */
+export async function markPaid(orderId: string, razorpayPaymentId: string) {
+  const [order] = await prisma.$transaction([
+    prisma.order.update({
+      where: { id: orderId },
+      data: { paymentStatus: "PAID", razorpayPaymentId },
+      include: withRelations,
+    }),
+    prisma.orderTrackingStep.updateMany({
+      where: { orderId, status: "PROCESSING", complete: false },
+      data: { complete: true, timestamp: new Date() },
+    }),
+  ]);
+  return prisma.order.findUniqueOrThrow({ where: { id: order.id }, include: withRelations });
 }
 
 export function markPaymentFailed(orderId: string) {

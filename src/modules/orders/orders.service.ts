@@ -127,6 +127,15 @@ export async function checkout(requester: { userId?: string; role?: string } | n
     razorpayOrderId = rpOrder.id;
   }
 
+  // COD never waits on anything — there's no online payment leg, so the
+  // order is genuinely being processed the moment it's placed. Every online
+  // method starts out PENDING (set above) and hasn't actually been paid
+  // for yet, so "Handloom Verified & Processing" has to wait until
+  // verifyPayment()/markPaidFromWebhook() actually confirms the money moved
+  // — otherwise the tracking timeline shows a retailer working on an order
+  // nobody has paid for, which reads as a successful order when it isn't.
+  const paymentConfirmed = input.paymentMethod === "cod";
+
   const order = await withTransientRetry(() =>
     prisma.$transaction(async (tx) => {
     const created = await tx.order.create({
@@ -155,7 +164,13 @@ export async function checkout(requester: { userId?: string; role?: string } | n
         tracking: {
           create: [
             { status: "PLACED", label: "Order Placed", timestamp: now, complete: true, position: 0 },
-            { status: "PROCESSING", label: "Handloom Verified & Processing", timestamp: now, complete: true, position: 1 },
+            {
+              status: "PROCESSING",
+              label: "Handloom Verified & Processing",
+              timestamp: paymentConfirmed ? now : null,
+              complete: paymentConfirmed,
+              position: 1,
+            },
             { status: "SHIPPED", label: shippedLabel, timestamp: null, complete: false, position: 2 },
             { status: "IN_TRANSIT", label: "In Transit", timestamp: null, complete: false, position: 3 },
             { status: "DELIVERED", label: "Delivered", timestamp: null, complete: false, position: 4 },
